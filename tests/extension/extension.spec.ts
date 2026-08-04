@@ -42,6 +42,27 @@ test(`navigate with extension`, async ({ startExtensionClient, server }) => {
   });
 });
 
+test(`extension connection uses noDefaults`, {
+  annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/42117' },
+}, async ({ browserWithExtension, startClient }) => {
+  const browserContext = await browserWithExtension.launch();
+  const [page] = browserContext.pages();
+  await page.setContent('<title>Dark page</title>');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
+
+  const client = await startWithExtensionFlag(browserWithExtension, startClient);
+  const confirmationPagePromise = browserContext.waitForEvent('page', page => {
+    return page.url().startsWith(`chrome-extension://${extensionId}/connect.html`);
+  });
+  const snapshotPromise = client.callTool({ name: 'browser_snapshot' });
+  const selectorPage = await confirmationPagePromise;
+  await clickAllowAndSelect(selectorPage, 'Dark page');
+  await snapshotPromise;
+
+  expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
+});
+
 test(`connect.html requests protocol version 2`, async ({ startExtensionClient, server }) => {
   const { browserContext, client } = await startExtensionClient();
 
